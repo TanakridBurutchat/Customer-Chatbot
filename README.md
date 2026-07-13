@@ -1,4 +1,4 @@
-# Next Capital — Customer Portal (cs-helper)
+# Customer Smart Portal (cs-helper)
 
 Customer-facing chat portal. A customer logs in with their contract number
 (no password) and can ask questions in Thai about their own contract —
