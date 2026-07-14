@@ -35,6 +35,62 @@ lib/
   prompts.js            System prompt + few-shot examples (contract_no scoped)
 ```
 
+## How it works
+
+There is no dedicated `/api/gemini` route — Gemini is called directly,
+server-side, from inside `/api/chat` via the `@google/generative-ai` SDK
+(see `lib/gemini.js`). Each question triggers **two** Gemini calls:
+
+```
+user question (+ contract_no, session_id)
+        │
+        ▼
+[Gemini call #1 — pass 1: question → SQL]
+  systemInstruction = DB schema + 30 few-shot examples (contract_no
+  baked into every example) + rules, built by buildSystemPrompt(contractNo)
+  + last 4 turns of chat history (from chat_logs)
+  + the question
+        │
+        ▼
+   raw text response: ```sql ... ``` + --- + short explanation
+   parsed into { sql, explanation }
+   (no ```sql``` block at all ⇒ sql = null, e.g. model replied OUT_OF_SCOPE)
+        │
+        ▼
+[validateSql()] — guardrail before anything touches the DB:
+  • must start with SELECT / WITH
+  • no forbidden keywords (INSERT/UPDATE/DELETE/DROP/...)
+  • the SQL string must contain this customer's own contract_no
+        │ (passes)
+        ▼
+[Supabase RPC: execute_readonly_sql(query_text)] → rows (JSON)
+        │
+        ▼
+[Gemini call #2 — pass 2: result → natural Thai answer]
+  prompt = question + result rows (summarized to text) + tone/style rules,
+  built by buildAnswerPrompt(...)
+  + the same chat history again
+        │
+        ▼
+   short natural-language Thai answer (1–3 sentences)
+        │
+        ▼
+[insert into chat_logs] — logs question, sql, answer, error (or lack thereof)
+        │
+        ▼
+   response to client: { sql, answer, data, error }
+```
+
+Notes:
+- If pass 1 returns `OUT_OF_SCOPE:` (question unrelated to the contract, or
+  asking about another customer's contract), pass 2 and the Supabase call
+  are both skipped — the explanation is returned as the answer directly.
+- `chat_logs` is both the audit trail and the source of the 4-turn
+  short-term memory passed back into both Gemini calls on the next question.
+- Cross-customer data leakage is prevented at the **application layer**
+  (`validateSql` requiring `contract_no` to appear in the generated SQL),
+  not via Postgres RLS — this is a demo-scope tradeoff, see `CLAUDE.md`.
+
 ## Local development
 
 1. Install dependencies:
