@@ -1,15 +1,19 @@
 import { NextResponse } from "next/server";
-import { getSupabaseClient } from "@/lib/supabase";
+import { resolveTicketActor, getServiceRoleClient } from "@/lib/supabase";
 
 const VALID_STATUSES = ["Pending", "Working", "Closed"];
 
-// GET ?contract_no=xxx (customer side: 404s if the ticket isn't theirs)
-// GET with no contract_no (staff board: unrestricted)
-export async function GET(request, { params }) {
+// A verified customer session -> RLS scopes this to their own ticket.
+// No session at all -> staff, unrestricted. A broken session (authenticated
+// but no contract_no claim) is denied rather than falling through to staff
+// access.
+export async function GET(_request, { params }) {
   const { id } = await params;
-  const { searchParams } = new URL(request.url);
-  const contractNo = searchParams.get("contract_no");
-  const client = getSupabaseClient();
+  const actor = await resolveTicketActor();
+  if (actor.role === "invalid") {
+    return NextResponse.json({ ok: false, error: "กรุณาเข้าสู่ระบบใหม่อีกครั้ง" }, { status: 401 });
+  }
+  const client = actor.client;
 
   const { data: ticket, error } = await client
     .from("tickets")
@@ -20,7 +24,7 @@ export async function GET(request, { params }) {
   if (error) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
-  if (!ticket || (contractNo && ticket.contract_no !== contractNo)) {
+  if (!ticket) {
     return NextResponse.json({ ok: false, error: "ไม่พบ Ticket นี้" }, { status: 404 });
   }
 
@@ -36,7 +40,7 @@ export async function GET(request, { params }) {
   });
 }
 
-// PATCH { status: 'Pending' | 'Working' | 'Closed' }
+// PATCH { status: 'Pending' | 'Working' | 'Closed' } — staff-only action.
 export async function PATCH(request, { params }) {
   const { id } = await params;
   const body = await request.json().catch(() => ({}));
@@ -49,7 +53,7 @@ export async function PATCH(request, { params }) {
     );
   }
 
-  const client = getSupabaseClient();
+  const client = getServiceRoleClient();
   const update = { status, updated_at: new Date().toISOString() };
   if (status === "Closed") update.closed_at = new Date().toISOString();
 

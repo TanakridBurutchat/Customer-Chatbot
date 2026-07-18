@@ -1,21 +1,27 @@
 import { NextResponse } from "next/server";
-import { getSupabaseClient, executeSql } from "@/lib/supabase";
+import { executeSql, requireCustomerSession } from "@/lib/supabase";
 import { generateSql, generateNaturalAnswer } from "@/lib/gemini";
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const question = (body.question || "").trim();
-  const contractNo = (body.contract_no || "").trim();
   const sessionId = body.session_id;
 
-  if (!question || !contractNo || !sessionId) {
+  if (!question || !sessionId) {
     return NextResponse.json(
-      { sql: null, answer: null, data: null, error: "question, contract_no, session_id ต้องระบุ" },
+      { sql: null, answer: null, data: null, error: "question, session_id ต้องระบุ" },
       { status: 400 }
     );
   }
 
-  const client = getSupabaseClient();
+  const session = await requireCustomerSession();
+  if (!session) {
+    return NextResponse.json(
+      { sql: null, answer: null, data: null, error: "กรุณาเข้าสู่ระบบใหม่อีกครั้ง" },
+      { status: 401 }
+    );
+  }
+  const { client, contractNo } = session;
 
   // Short-term memory: last few turns of this session, scoped to this customer
   const { data: priorLogs } = await client
