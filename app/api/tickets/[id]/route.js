@@ -3,8 +3,12 @@ import { getSupabaseClient } from "@/lib/supabase";
 
 const VALID_STATUSES = ["Pending", "Working", "Closed"];
 
-export async function GET(_request, { params }) {
+// GET ?contract_no=xxx (customer side: 404s if the ticket isn't theirs)
+// GET with no contract_no (staff board: unrestricted)
+export async function GET(request, { params }) {
   const { id } = await params;
+  const { searchParams } = new URL(request.url);
+  const contractNo = searchParams.get("contract_no");
   const client = getSupabaseClient();
 
   const { data: ticket, error } = await client
@@ -16,7 +20,7 @@ export async function GET(_request, { params }) {
   if (error) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
-  if (!ticket) {
+  if (!ticket || (contractNo && ticket.contract_no !== contractNo)) {
     return NextResponse.json({ ok: false, error: "ไม่พบ Ticket นี้" }, { status: 404 });
   }
 

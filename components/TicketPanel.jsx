@@ -16,9 +16,10 @@ export default function TicketPanel({ ticketId, contractNo }) {
 
   const poll = useCallback(async () => {
     try {
+      const qs = `?contract_no=${encodeURIComponent(contractNo)}`;
       const [tRes, mRes] = await Promise.all([
-        fetch(`/api/tickets/${ticketId}`),
-        fetch(`/api/tickets/${ticketId}/messages`),
+        fetch(`/api/tickets/${ticketId}${qs}`),
+        fetch(`/api/tickets/${ticketId}/messages${qs}`),
       ]);
       const tResult = await tRes.json();
       const mResult = await mRes.json();
@@ -27,7 +28,7 @@ export default function TicketPanel({ ticketId, contractNo }) {
     } catch {
       // Non-fatal — try again on next tick
     }
-  }, [ticketId]);
+  }, [ticketId, contractNo]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
