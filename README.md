@@ -9,11 +9,122 @@ so a customer can never see another customer's data.
 This replaces the earlier internal Streamlit CS tool (`app.py`, `config.py`,
 `llm.py`, `db.py`) with a Next.js app deployable to Vercel.
 
-## Stack
+## Features
+
+### 1. Interface — Next.js App
+
+A Thai-first portal with separate customer and customer-service entry points.
+
+- Contract selection and validation before entering chat
+- Customer Service login choices for `Agent001`, `Agent002`, and `Agent003`
+- Suggested questions for common contract, payment, and PA insurance topics
+- Natural chat bubbles with tables for multi-row query results
+- Optional SQL viewer for transparency
+- New-chat, chat history, and logout controls
+
+### 2. Gemini Generative Engine
+
+Gemini interprets the customer's question, generates a scoped read-only SQL query,
+and turns the returned data into a clear, customer-friendly answer in Thai.
+
+- Understands questions in Thai or English
+- Uses contract data context and recent conversation history
+- Produces SQL only for the active contract
+- Summarizes real database results in natural language
+
+### 3. Supabase PostgreSQL
+
+Supabase stores customer contract data and chat history, and runs approved read-only
+queries through a database RPC.
+
+- Supports contract, installment, payment, PA insurance, document, and guarantor data
+- Uses the `v_contract_360` view for unified contract information
+- Blocks write operations and executes queries through `execute_readonly_sql`
+- Saves chat questions, generated SQL, answers, errors, and timestamps in `chat_logs`
+
+### 4. API & Data Journey Flow
+
+1. The customer sends a **question**, active **contract number**, and **session ID** to `POST /api/chat`.
+2. The Gemini engine interprets the question and writes a contract-scoped SQL query.
+3. The app validates that the query is read-only and restricted to the active contract, then calls Supabase's `execute_readonly_sql` RPC.
+4. Gemini converts the returned rows into a natural Thai answer.
+5. The chat displays the answer and, when useful, a result table; the interaction is saved to chat history.
+
+### 5. AI-Generated Customer Response
+
+After the database query completes, Gemini performs a second response-generation pass
+to turn the real query result into a concise, friendly answer for the customer.
+
+- Uses the actual rows returned by Supabase, not a generic response
+- Communicates naturally in Thai and can match the customer's language
+- Summarizes key values instead of exposing technical database details
+- Shows a result table alongside the answer when multiple records are relevant
+
+### 6. Answer Feedback
+
+Customers can rate each AI answer directly under the response.
+
+- 👍 marks the answer as helpful and saves the rating
+- 👎 optionally asks why the answer was not helpful
+- Ratings and optional comments are saved to Supabase for later quality review
+
+### 7. Admin Ticketing
+
+Customers can contact an administrator when they need human support.
+
+- A customer enters a problem description and Gemini generates a short Ticket subject
+- Each Ticket has its own ID and starts in the `Pending` status
+- Customer Service agents manage Tickets in `Pending`, `Working`, and `Closed` states
+- Agents can reply in the Ticket conversation and close a resolved Ticket
+
+## How Gemini Works
+
+Gemini is called server-side from `POST /api/chat`; there is no separate
+`/api/gemini` endpoint. Each customer question uses a two-pass process:
+
+```text
+Customer question + contract number + session ID
+        │
+        ▼
+Gemini pass 1: question → contract-scoped SQL
+        │
+        ▼
+SQL safety validation → Supabase read-only RPC → result rows
+        │
+        ▼
+Gemini pass 2: result rows → natural-language customer answer
+        │
+        ▼
+Save the question, SQL, answer, and any error to chat history
+```
+
+1. **Question to SQL** — `buildSystemPrompt(contractNo)` provides the database
+   schema, few-shot examples, the active contract number, and SQL safety rules.
+   Gemini returns a SQL block plus a short explanation.
+2. **Safety validation** — before a query reaches Supabase, `validateSql()`
+   permits only `SELECT` or `WITH` queries, blocks write/dangerous keywords,
+   and requires the active customer contract number in the SQL.
+3. **Database query** — validated SQL runs through the Supabase
+   `execute_readonly_sql(query_text)` RPC and returns JSON rows.
+4. **Customer-friendly answer** — Gemini receives the question and a compact
+   summary of the returned rows, then writes a concise Thai response. Result
+   tables are shown when multiple records are useful.
+5. **Chat memory and audit trail** — each interaction is stored in `chat_logs`.
+   The route uses saved session history as context for later questions.
+
+If Gemini determines that a question is out of scope or does not return a SQL
+block, the database query and second Gemini pass are skipped and its explanation
+is returned directly to the customer.
+
+> **Demo security note:** contract filtering is enforced in the application SQL
+> guardrail. A production deployment should add authenticated sessions, API
+> authorization, and Postgres Row Level Security (RLS).
+
+## Technology Stack
 
 - Next.js App Router (JavaScript) + Tailwind CSS
-- Gemini (`@google/generative-ai`) — 2-pass pipeline: question → SQL, then SQL result → Thai answer
-- Supabase (`@supabase/supabase-js`) — Postgres data + `execute_readonly_sql` RPC + `chat_logs` table
+- Gemini (`@google/generative-ai`) — question → SQL → natural-language answer
+- Supabase (`@supabase/supabase-js`) — PostgreSQL data, `execute_readonly_sql` RPC, and `chat_logs`
 
 ## Project structure
 
@@ -115,6 +226,9 @@ Notes:
    `contract_payment_summary`, `pa_insurance_policies`, `chat_logs`, etc. tables/views
    and the `execute_readonly_sql(query_text TEXT)` RPC function set up — see
    `CLAUDE.md` for the schema.
+
+   To enable answer feedback and Ticketing, also run
+   [`supabase/ticketing_schema.sql`](supabase/ticketing_schema.sql) in the Supabase SQL Editor.
 
 3. Run the dev server:
 
