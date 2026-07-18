@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import MessageBubble from "./MessageBubble";
+import TicketPanel from "./TicketPanel";
 
 const EXAMPLE_QUESTIONS = [
   "ผมค้างชำระกี่งวด",
@@ -11,7 +12,15 @@ const EXAMPLE_QUESTIONS = [
   "ยอดคงเหลือที่ต้องผ่อนทั้งหมดเท่าไหร่",
 ];
 
-export default function ChatWindow({ messages, onSend, loading }) {
+export default function ChatWindow({
+  messages,
+  onSend,
+  loading,
+  contractNo,
+  activeTicketId,
+  onContactAdmin,
+  contactingAdmin,
+}) {
   const [input, setInput] = useState("");
   const bottomRef = useRef(null);
 
@@ -65,8 +74,14 @@ export default function ChatWindow({ messages, onSend, loading }) {
         </div>
       </div>
 
+      {activeTicketId && (
+        <div className="px-4">
+          <TicketPanel ticketId={activeTicketId} contractNo={contractNo} />
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="border-t border-border bg-background px-4 py-4">
-        <div className="mx-auto flex max-w-2xl gap-2">
+        <div className="mx-auto flex max-w-2xl items-center gap-2">
           <input
             type="text"
             value={input}
@@ -81,6 +96,20 @@ export default function ChatWindow({ messages, onSend, loading }) {
             className="rounded-lg bg-accent px-5 py-2.5 font-medium text-accent-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             ส่ง
+          </button>
+        </div>
+        <div className="mx-auto mt-2 flex max-w-2xl justify-end">
+          <button
+            type="button"
+            onClick={onContactAdmin}
+            disabled={contactingAdmin || !!activeTicketId}
+            className="text-xs text-muted hover:text-accent disabled:opacity-50"
+          >
+            {activeTicketId
+              ? "ติดต่อ Admin แล้ว (ดูสถานะด้านบน)"
+              : contactingAdmin
+              ? "กำลังเปิด Ticket..."
+              : "ติดต่อ Admin"}
           </button>
         </div>
       </form>

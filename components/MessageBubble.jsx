@@ -2,10 +2,21 @@
 
 import { useState } from "react";
 import ResultTable from "./ResultTable";
+import FeedbackButtons from "./FeedbackButtons";
 
 export default function MessageBubble({ message }) {
   const [showSql, setShowSql] = useState(false);
   const isUser = message.role === "user";
+
+  if (message.role === "system") {
+    return (
+      <div className="flex justify-center">
+        <div className="rounded-full border border-border bg-surface-2 px-4 py-1.5 text-xs text-muted">
+          {message.content}
+        </div>
+      </div>
+    );
+  }
 
   if (isUser) {
     return (
@@ -16,6 +27,10 @@ export default function MessageBubble({ message }) {
       </div>
     );
   }
+
+  // Feedback only makes sense for a real, successfully-answered question —
+  // not for OUT_OF_SCOPE replies or hard errors.
+  const eligibleForFeedback = !message.error && !!message.natural_answer;
 
   return (
     <div className="flex justify-start">
@@ -31,6 +46,10 @@ export default function MessageBubble({ message }) {
             )}
             <ResultTable data={message.data} />
           </>
+        )}
+
+        {eligibleForFeedback && (
+          <FeedbackButtons chatLogId={message.id} initialFeedback={message.feedback || null} />
         )}
 
         {message.sql && (

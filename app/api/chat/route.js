@@ -51,18 +51,22 @@ export async function POST(request) {
     }
   }
 
-  const { error: insertError } = await client.from("chat_logs").insert({
-    session_id: sessionId,
-    username: contractNo,
-    user_question: question,
-    generated_sql: sql,
-    natural_answer: answer,
-    error_message: error,
-  });
+  const { data: insertedLog, error: insertError } = await client
+    .from("chat_logs")
+    .insert({
+      session_id: sessionId,
+      username: contractNo,
+      user_question: question,
+      generated_sql: sql,
+      natural_answer: answer,
+      error_message: error,
+    })
+    .select("id")
+    .single();
 
   if (insertError) {
     console.error("Failed to save chat log:", insertError.message);
   }
 
-  return NextResponse.json({ sql, answer, data, error });
+  return NextResponse.json({ sql, answer, data, error, chat_log_id: insertedLog?.id ?? null });
 }
