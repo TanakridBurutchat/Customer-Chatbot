@@ -1,20 +1,14 @@
 import { NextResponse } from "next/server";
-import { requireCustomerSession } from "@/lib/supabase";
+import { getSupabaseClient } from "@/lib/supabase";
 
 // GET ?session_id=xxx        -> full chat log rows for one session
 // GET ?contract_no=xxx       -> list of past sessions (for the sidebar)
-// Both scoped to the calling customer's own session (RLS), regardless of
-// whatever session_id/contract_no is passed in the query string.
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const sessionId = searchParams.get("session_id");
   const contractNo = searchParams.get("contract_no");
 
-  const session = await requireCustomerSession();
-  if (!session) {
-    return NextResponse.json({ error: "กรุณาเข้าสู่ระบบใหม่อีกครั้ง" }, { status: 401 });
-  }
-  const { client } = session;
+  const client = getSupabaseClient();
 
   if (sessionId) {
     const { data, error } = await client
@@ -33,6 +27,7 @@ export async function GET(request) {
     const { data, error } = await client
       .from("chat_logs")
       .select("session_id, user_question, created_at")
+      .eq("username", contractNo)
       .order("created_at", { ascending: true });
 
     if (error) {

@@ -1,19 +1,16 @@
 import { NextResponse } from "next/server";
-import { resolveTicketActor, getServiceRoleClient } from "@/lib/supabase";
+import { getSupabaseClient } from "@/lib/supabase";
 
 const VALID_STATUSES = ["Pending", "Working", "Closed"];
 
-// A verified customer session -> RLS scopes this to their own ticket.
-// No session at all -> staff, unrestricted. A broken session (authenticated
-// but no contract_no claim) is denied rather than falling through to staff
-// access.
-export async function GET(_request, { params }) {
+// GET ?contract_no=xxx (customer side: only returns the ticket if it
+// belongs to that contract_no) — no param (staff board): returns any ticket.
+export async function GET(request, { params }) {
   const { id } = await params;
-  const actor = await resolveTicketActor();
-  if (actor.role === "invalid") {
-    return NextResponse.json({ ok: false, error: "กรุณาเข้าสู่ระบบใหม่อีกครั้ง" }, { status: 401 });
-  }
-  const client = actor.client;
+  const { searchParams } = new URL(request.url);
+  const contractNo = searchParams.get("contract_no");
+
+  const client = getSupabaseClient();
 
   const { data: ticket, error } = await client
     .from("tickets")
@@ -24,7 +21,7 @@ export async function GET(_request, { params }) {
   if (error) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
-  if (!ticket) {
+  if (!ticket || (contractNo && ticket.contract_no !== contractNo)) {
     return NextResponse.json({ ok: false, error: "ไม่พบ Ticket นี้" }, { status: 404 });
   }
 
@@ -53,7 +50,7 @@ export async function PATCH(request, { params }) {
     );
   }
 
-  const client = getServiceRoleClient();
+  const client = getSupabaseClient();
   const update = { status, updated_at: new Date().toISOString() };
   if (status === "Closed") update.closed_at = new Date().toISOString();
 
